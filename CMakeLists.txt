@@ -10,6 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(NO_GUI "Disable GUI support (cdg/lyrics windows)" OFF)
+option(HAS_RECORDING "Recording" ON)
 option(DEVBUILD "Build dev variant as nmp123 using dev/ sources" OFF)
 
 set(CMAKE_AUTOMOC ON)
@@ -96,9 +97,71 @@ if(NOT NO_GUI)
     )
 endif()
 
-if(APPLE AND NOT NO_GUI)
+if(APPLE)
     enable_language(OBJCXX)
-    list(APPEND SOURCES src/macdock.h src/macdock.mm)
+    if(NOT NO_GUI)
+        list(APPEND SOURCES src/macdock.h src/macdock.mm)
+    endif()
+endif()
+
+# Recording (namp --record) - optional, needs libmp3lame and on Linux also
+# libpulse, and is switched off if they are not present
+if(HAS_RECORDING)
+    set(RECORDING_MISSING "")
+    find_path(LAME_INCLUDE_DIR lame/lame.h
+        HINTS /usr/local/opt/lame/include /opt/homebrew/opt/lame/include)
+    find_library(LAME_LIBRARY mp3lame
+        HINTS /usr/local/opt/lame/lib /opt/homebrew/opt/lame/lib)
+    if(NOT LAME_INCLUDE_DIR OR NOT LAME_LIBRARY)
+        list(APPEND RECORDING_MISSING "libmp3lame")
+    endif()
+    if(NOT APPLE)
+        find_path(PULSE_INCLUDE_DIR pulse/pulseaudio.h)
+        find_library(PULSE_LIBRARY pulse)
+        if(NOT PULSE_INCLUDE_DIR OR NOT PULSE_LIBRARY)
+            list(APPEND RECORDING_MISSING "libpulse")
+        endif()
+    endif()
+    if(RECORDING_MISSING)
+        string(REPLACE ";" ", " RECORDING_MISSING "${RECORDING_MISSING}")
+        set(HAS_RECORDING OFF)
+        message(STATUS "Recording: ${HAS_RECORDING} (Forced - ${RECORDING_MISSING} not found)")
+    else()
+        message(STATUS "Recording: ${HAS_RECORDING}")
+    endif()
+else()
+    message(STATUS "Recording: ${HAS_RECORDING}")
+endif()
+
+if(HAS_RECORDING)
+    # a library of its own, shared with the tests
+    set(RECORD_SOURCES
+        src/audiocapture.h
+        src/mp3writer.cpp
+        src/mp3writer.h
+        src/recorder.cpp
+        src/recorder.h
+    )
+
+    if(APPLE)
+        list(APPEND RECORD_SOURCES src/audiocapture_mac.mm)
+        set_source_files_properties(src/audiocapture_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    else()
+        list(APPEND RECORD_SOURCES src/audiocapture_linux.cpp)
+    endif()
+
+    find_package(Threads REQUIRED)
+    add_library(namprecord STATIC ${RECORD_SOURCES})
+    set_target_properties(namprecord PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    target_include_directories(namprecord PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${LAME_INCLUDE_DIR})
+    target_link_libraries(namprecord PUBLIC ${LAME_LIBRARY} Threads::Threads)
+
+    if(APPLE)
+        target_link_libraries(namprecord PUBLIC "-framework CoreAudio" "-framework Foundation")
+    else()
+        target_include_directories(namprecord PUBLIC ${PULSE_INCLUDE_DIR})
+        target_link_libraries(namprecord PUBLIC ${PULSE_LIBRARY})
+    endif()
 endif()
 
 add_executable(${TARGET_NAME} ${SOURCES})
@@ -130,6 +193,11 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     ncursesw
     tag
 )
+
+if(HAS_RECORDING)
+    target_compile_definitions(${TARGET_NAME} PRIVATE HAS_RECORDING)
+    target_link_libraries(${TARGET_NAME} PRIVATE namprecord)
+endif()
 
 if(NOT NO_GUI)
     target_link_libraries(${TARGET_NAME} PRIVATE
@@ -163,6 +231,15 @@ if(APPLE)
     if(NOT NO_GUI)
         target_link_libraries(${TARGET_NAME} PRIVATE "-framework Cocoa")
     endif()
+endif()
+
+# Tests
+enable_testing()
+if(HAS_RECORDING)
+    add_executable(namptest tests/rectest.cpp src/log.cpp)
+    set_target_properties(namptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    target_link_libraries(namptest PRIVATE namprecord)
+    add_test(NAME namptest COMMAND namptest)
 endif()
 
 include(GNUInstallDirs)

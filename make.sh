@@ -84,12 +84,12 @@ if [[ "${DEPS}" == "1" ]]; then
     DISTRO="$(lsb_release -i | awk -F':\t' '{print $2}')"
     if [[ "${DISTRO}" == "Ubuntu" ]]; then
       sudo apt -y update && \
-      sudo apt -y install cmake libncursesw5-dev libtag1-dev qt6-base-dev qt6-multimedia-dev gstreamer1.0-pulseaudio ubuntu-restricted-extras || exiterr "deps failed (linux), exiting."
+      sudo apt -y install cmake libncursesw5-dev libtag1-dev libmp3lame-dev libpulse-dev qt6-base-dev qt6-multimedia-dev gstreamer1.0-pulseaudio ubuntu-restricted-extras || exiterr "deps failed (linux), exiting."
     else
       exiterr "deps failed (unsupported linux distro ${DISTRO}), exiting."
     fi
   elif [ "${OS}" == "Darwin" ]; then
-    brew install cmake ncurses taglib gnu-sed qt || exiterr "deps failed (mac), exiting."
+    brew install cmake ncurses taglib lame gnu-sed qt || exiterr "deps failed (mac), exiting."
   else
     exiterr "deps failed (unsupported os ${OS}), exiting."
   fi
@@ -142,7 +142,7 @@ fi
 
 # tests
 if [[ "${TESTS}" == "1" ]]; then
-  true || exiterr "tests failed, exiting."
+  cd build && ctest --output-on-failure && cd .. || exiterr "tests failed, exiting."
 fi
 
 # doc

@@ -20,5 +20,7 @@
 	<string>se.nope.namp</string>
     <key>LSUIElement</key>
     <string>1</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>namp records the audio output of the computer when started with --record.</string>
 </dict>
 </plist>

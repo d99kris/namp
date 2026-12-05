@@ -6,6 +6,7 @@
 // namp is distributed under the GPLv2 license, see LICENSE for details.
 //
 
+#include <cstring>
 #include <iostream>
 
 #include <fcntl.h>
@@ -38,6 +39,9 @@
 #endif
 #endif
 #include "log.h"
+#ifdef HAS_RECORDING
+#include "recorder.h"
+#endif
 #ifdef HAS_BUNDLED_THEMES
 #include "theme.h"
 #endif
@@ -55,6 +59,18 @@ static int s_NewStdErr = -1;
 
 int main(int argc, char *argv[])
 {
+  // Recording uses neither the player nor its user interface
+  if ((argc > 1) && ((strcmp(argv[1], "-r") == 0) || (strcmp(argv[1], "--record") == 0)))
+  {
+#ifdef HAS_RECORDING
+    return Recorder::Main(argc, argv);
+#else
+    std::cerr << "this namp was built without recording support, please see:\n";
+    std::cerr << "https://github.com/d99kris/namp/blob/master/doc/RECORDING.md\n";
+    return 1;
+#endif
+  }
+
   Log::SetPath("/tmp/namp.log");
   Log::SetDebugEnabled(false);
 
@@ -110,7 +126,7 @@ int main(int argc, char *argv[])
     setup = true;
   }
 #ifdef HAS_GUI
-  else if ((arguments.size() > 0) && (arguments.at(0) == "--clear-cache"))
+  else if ((arguments.size() > 0) && ((arguments.at(0) == "-c") || (arguments.at(0) == "--clear")))
   {
     clearCache = true;
   }
@@ -447,9 +463,16 @@ static void ShowHelp()
     "\n"
     "Command-line Options:\n"
 #ifdef HAS_GUI
-    "   --clear-cache     clear lyrics cache and exit\n"
+    "   -c, --clear       clear lyrics cache and exit\n"
 #endif
     "   -h, --help        display this help and exit\n"
+#ifdef HAS_RECORDING
+    "   -r, --record [--auto [SECS]] [--app NAME]\n"
+    "                     record the audio output of the computer to\n"
+    "                     namp1.mp3 (or the lowest free number), with\n"
+    "                     --auto one file per track split on silence,\n"
+    "                     with --app only the named application (macOS)\n"
+#endif
     "   -s, --setup       setup last.fm scrobbling account\n"
 #ifdef HAS_BUNDLED_THEMES
     "   -t, --theme [THEME]\n"
@@ -462,6 +485,9 @@ static void ShowHelp()
     "Command-line Examples:\n"
     "   namp ~/Music      play all files in ~/Music\n"
     "   namp hello.mp3    play hello.mp3\n"
+#ifdef HAS_RECORDING
+    "   namp -r           record what the computer is playing\n"
+#endif
 #ifdef HAS_BUNDLED_THEMES
     "   namp -t pastel-blue\n"
     "                     install the pastel-blue color theme\n"
